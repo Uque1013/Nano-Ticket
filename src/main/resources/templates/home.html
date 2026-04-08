@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>나노티켓 (NanoTicket) - 실전 연습</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .hidden { display: none; }
+        @keyframes pulse-red { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .animate-pulse-red { animation: pulse-red 1s infinite; }
+        .step-section { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen font-sans">
+
+<nav class="border-b border-gray-800 p-4 flex justify-between items-center bg-gray-900 sticky top-0 z-50">
+    <h1 class="text-2xl font-black text-yellow-400 tracking-tighter">NANO TICKET</h1>
+    <button onclick="location.reload()" class="text-sm bg-gray-700 px-4 py-2 rounded-lg hover:bg-gray-600">처음으로</button>
+</nav>
+
+<main class="max-w-xl mx-auto p-6">
+    <section id="list-page" class="step-section space-y-4">
+        <h2 class="text-xl font-bold mb-6">오픈 예정 티켓</h2>
+        <div onclick="startTicketing('아이유 2026 콘서트', 50)" class="bg-gray-800 p-6 rounded-2xl border border-gray-700 cursor-pointer hover:border-yellow-400 transition-all shadow-xl">
+            <div class="h-32 bg-gradient-to-r from-purple-500 to-pink-500 rounded-xl mb-4 flex items-center justify-center text-4xl">🎤</div>
+            <h3 class="font-bold text-xl">아이유(IU) 월드 투어 - 서울</h3>
+            <p class="text-gray-400">티켓 오픈 5초 전! (연습용)</p>
+        </div>
+    </section>
+
+    <section id="step-wait" class="step-section hidden text-center py-10">
+        <h2 id="target-title" class="text-2xl font-bold mb-2">-</h2>
+        <p class="text-gray-400 mb-8">남은 좌석: <span id="stock-count" class="text-green-400 font-bold">0</span> / 100</p>
+        <div id="timer" class="text-7xl font-mono font-black mb-12 text-red-500 animate-pulse-red">00:00:05</div>
+        <button id="reserve-btn" disabled class="w-full py-5 rounded-2xl text-2xl font-black bg-gray-700 cursor-not-allowed transition-all">대기 중...</button>
+    </section>
+
+    <section id="step-captcha" class="step-section hidden">
+        <div class="bg-gray-800 p-6 rounded-2xl border border-gray-700">
+            <h2 class="text-xl font-bold mb-4 text-center">안심예매 보안문자</h2>
+            <div id="captcha-display" class="bg-white text-black text-4xl font-serif font-black italic tracking-[0.5rem] py-6 mb-6 rounded-lg text-center select-none"></div>
+            <input type="text" id="captcha-input" maxlength="6" class="w-full bg-gray-900 border-2 border-gray-600 p-4 text-center text-2xl font-bold rounded-xl mb-4 focus:border-yellow-400 outline-none text-white" placeholder="문자 입력">
+            <button onclick="checkCaptcha()" class="w-full py-4 bg-yellow-400 text-black font-black rounded-xl hover:bg-yellow-300">확인</button>
+        </div>
+    </section>
+
+    <section id="step-seat" class="step-section hidden">
+        <h2 class="text-xl font-bold mb-4 italic text-pink-500 animate-bounce">빨리 잡으세요! 포도알이 사라지고 있어요!</h2>
+        <div id="seat-grid" class="grid grid-cols-10 gap-2 p-3 bg-black rounded-xl border-4 border-gray-800 mb-6"></div>
+        <button onclick="confirmSeat()" class="w-full py-4 bg-pink-600 font-black rounded-xl shadow-lg hover:bg-pink-500">좌석 선택 완료</button>
+    </section>
+
+    <section id="step-payment" class="step-section hidden">
+        <h2 class="text-xl font-bold mb-4">결제하기</h2>
+        <div class="bg-gray-800 p-6 rounded-xl mb-6">
+            <p class="mb-2 text-gray-400">선택 좌석: <span id="selected-info" class="text-white font-bold">-</span></p>
+            <p class="text-gray-400">결제 금액: <span class="text-yellow-400 font-bold text-xl">154,000원</span></p>
+        </div>
+        <button onclick="showPage('success-page')" class="w-full py-4 bg-blue-500 font-bold rounded-xl mb-2">무통장 입금</button>
+        <button onclick="showPage('success-page')" class="w-full py-4 bg-gray-600 font-bold rounded-xl">카카오페이</button>
+    </section>
+
+    <section id="success-page" class="step-section hidden text-center py-20">
+        <div class="text-7xl mb-6">🎉</div>
+        <h2 class="text-3xl font-black text-yellow-400 mb-4">예매 성공!</h2>
+        <p class="text-gray-300 mb-8">나노초의 경쟁을 뚫으셨습니다!</p>
+        <button onclick="location.reload()" class="bg-white text-black font-bold px-8 py-3 rounded-xl">다시 연습하기</button>
+    </section>
+</main>
+
+<script>
+    let stock = 0;
+    let timeLeft = 5;
+    let timerInterval;
+    let seatDisappearInterval;
+    let captchaCode = "";
+    let selectedSeatNum = null;
+
+    function showPage(pageId) {
+        document.querySelectorAll('section, .step-section').forEach(s => s.classList.add('hidden'));
+        document.getElementById(pageId).classList.remove('hidden');
+    }
+
+    function goToStep(stepId) {
+        showPage(`step-${stepId}`);
+        if (stepId === 'captcha') generateCaptcha();
+        if (stepId === 'seat') renderSeats();
+    }
+
+    function startTicketing(title, initialStock) {
+        showPage('step-wait');
+        document.getElementById('target-title').innerText = title;
+        stock = initialStock;
+        document.getElementById('stock-count').innerText = stock;
+        runTimer();
+    }
+
+    function runTimer() {
+        const timerEl = document.getElementById('timer');
+        const btnEl = document.getElementById('reserve-btn');
+        timeLeft = 5;
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            timerEl.innerText = `00:00:0${timeLeft}`;
+            if (timeLeft <= 0) {
+                clearInterval(timerInterval);
+                timerEl.innerText = "OPEN!!";
+                btnEl.disabled = false;
+                btnEl.innerText = "지금 예매하기";
+                btnEl.className = "w-full py-5 rounded-2xl text-2xl font-black bg-gradient-to-r from-yellow-400 to-orange-500 cursor-pointer shadow-xl";
+                btnEl.onclick = () => goToStep('captcha');
+            }
+        }, 1000);
+    }
+
+    function generateCaptcha() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        captchaCode = "";
+        for (let i = 0; i < 6; i++) captchaCode += chars[Math.floor(Math.random() * chars.length)];
+        const display = document.getElementById('captcha-display');
+        display.innerText = captchaCode;
+    }
+
+    function checkCaptcha() {
+        const val = document.getElementById('captcha-input').value.toUpperCase();
+        if (val === captchaCode) goToStep('seat');
+        else {
+            alert("틀렸습니다! 다시 입력하세요.");
+            generateCaptcha();
+        }
+    }
+
+    // 포도알 생성 및 실시간 증발 로직
+    function renderSeats() {
+        const grid = document.getElementById('seat-grid');
+        grid.innerHTML = "";
+        selectedSeatNum = null;
+
+        for (let i = 1; i <= 100; i++) {
+            const seat = document.createElement('div');
+            seat.id = `seat-${i}`;
+            // 처음엔 모두 보라색
+            seat.className = "w-8 h-8 bg-purple-600 rounded-md cursor-pointer hover:bg-pink-500 transition-all";
+            seat.onclick = () => {
+                document.querySelectorAll('.selected-seat').forEach(s => s.classList.replace('bg-green-400', 'bg-purple-600'));
+                seat.classList.add('selected-seat');
+                seat.classList.replace('bg-purple-600', 'bg-green-400');
+                selectedSeatNum = i;
+            };
+            grid.appendChild(seat);
+        }
+
+        // 실시간으로 남들이 채가는 효과
+        clearInterval(seatDisappearInterval);
+        seatDisappearInterval = setInterval(() => {
+            const availableSeats = Array.from(document.querySelectorAll('.bg-purple-600'));
+            if (availableSeats.length > 0) {
+                const pickCount = Math.min(availableSeats.length, 2);
+                for (let i = 0; i < pickCount; i++) {
+                    const target = availableSeats[Math.floor(Math.random() * availableSeats.length)];
+                    target.classList.replace('bg-purple-600', 'bg-gray-700');
+                    target.classList.add('opacity-30', 'cursor-not-allowed');
+                    target.onclick = () => alert("이미 선택된 좌석(이선좌)입니다.");
+                }
+            } else {
+                clearInterval(seatDisappearInterval);
+            }
+        }, 1000); // 1초마다 2개씩 사라짐
+    }
+
+    function confirmSeat() {
+        if (!selectedSeatNum) return alert("좌석을 골라주세요!");
+        const mySeat = document.getElementById(`seat-${selectedSeatNum}`);
+        if (mySeat.classList.contains('bg-gray-700')) {
+            alert("앗! 결제하려는데 남이 먼저 채갔어요 (이선좌)");
+            return;
+        }
+        clearInterval(seatDisappearInterval);
+        document.getElementById('selected-info').innerText = `${selectedSeatNum}번 좌석`;
+        goToStep('payment');
+    }
+</script>
+</body>
+</html>
